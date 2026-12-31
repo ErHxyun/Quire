@@ -1,0 +1,34 @@
+services:
+  - type: web
+    name: quire-api
+    runtime: docker
+    dockerfilePath: ./apps/api/Dockerfile
+    dockerContext: .
+    healthCheckPath: /api/health
+    disk:
+      name: quire-data
+      mountPath: /repo/data
+      sizeGB: 10
+    envVars:
+      - key: RESEARCH_WORKFLOW_ROOT
+        value: /repo
+      - key: DATA_DIR
+        value: data
+      - key: READER_ENGINE
+        value: cloud_rag
+      - key: CORS_ORIGINS
+        sync: false
+      - key: CORS_ORIGIN_REGEX
+        value: "^https://.*\\.vercel\\.app$"
+      - key: STUDIO_ACCESS_TOKEN
+        generateValue: true
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: OPENAI_API_KEY
+        sync: false
+      - key: ANTHROPIC_API_KEY
+        sync: false
+      - key: MINERU_API_KEY
+        sync: false
+      - key: MISTRAL_API_KEY
+        sync: false

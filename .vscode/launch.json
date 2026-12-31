@@ -1,0 +1,27 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "Debug: FastAPI Backend",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "uvicorn",
+      "args": ["app.main:app", "--reload", "--host", "127.0.0.1", "--port", "8000"],
+      "cwd": "${workspaceFolder}/apps/api",
+      "jinja": true
+    },
+    {
+      "name": "Debug: Next.js Frontend (Browser)",
+      "type": "msedge",
+      "request": "launch",
+      "url": "http://localhost:3000",
+      "webRoot": "${workspaceFolder}/apps/web/src"
+    }
+  ],
+  "compounds": [
+    {
+      "name": "Full Stack: API + Browser",
+      "configurations": ["Debug: FastAPI Backend", "Debug: Next.js Frontend (Browser)"]
+    }
+  ]
+}

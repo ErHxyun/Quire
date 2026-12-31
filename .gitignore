@@ -1,0 +1,38 @@
+# Environment & secrets
+.env
+.env.local
+.env.*.local
+
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+*.egg-info/
+
+# Node / Next.js
+node_modules/
+.next/
+out/
+next-env.d.ts
+*.tsbuildinfo
+npm-debug.log*
+.turbo/
+
+# Runtime workspace data (keep directory structure via .gitkeep)
+data/workspaces/*
+!data/workspaces/.gitkeep
+data/afg_profile/*
+!data/afg_profile/.gitkeep
+
+# External mounted repositories (installed via scripts/setup_afg.ps1)
+vendor/AgentFigureGallery/
+
+# OS & Editor
+.DS_Store
+Thumbs.db
+*.swp
+.idea/

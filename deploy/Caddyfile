@@ -1,0 +1,18 @@
+# Automatic Let's Encrypt HTTPS Reverse Proxy for Public Web Deployment
+# Replace {$STUDIO_DOMAIN} with your real domain (e.g. paper.yourdomain.com) in .env
+
+{$STUDIO_DOMAIN:localhost} {
+    encode gzip
+
+    # Stream FastAPI + SSE without response buffering
+    handle /api/* {
+        reverse_proxy api:8000 {
+            flush_interval -1
+        }
+    }
+
+    # Serve Next.js Web Studio
+    handle {
+        reverse_proxy web:3000
+    }
+}
