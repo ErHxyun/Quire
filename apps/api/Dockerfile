@@ -13,11 +13,11 @@ RUN uv sync --frozen --no-dev
 COPY apps/api/app ./app
 RUN mkdir -p /repo/data/workspaces /repo/data/afg_profile
 
+ENV PATH="/repo/apps/api/.venv/bin:$PATH"
 ENV RESEARCH_WORKFLOW_ROOT=/repo
 ENV API_HOST=0.0.0.0
 ENV API_PORT=8000
-ENV PORT=8000
 
 EXPOSE 8000
 
-CMD ["sh", "-c", "uv run --offline uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000}"]
+CMD ["sh", "-c", "exec uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000}"]
