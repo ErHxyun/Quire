@@ -33,9 +33,9 @@ def test_health_and_defaults(isolated_client: TestClient) -> None:
     assert resp.status_code == 200
     body = resp.json()
     assert body["status"] == "ok"
-    assert body["default_models"]["writer"] == "gemini-neon"
+    assert body["default_models"]["writer"] == "gemini-4-neon"
     assert body["default_models"]["reviewer_gpt"] == "gpt-6.3-astra"
-    assert body["default_models"]["reviewer_claude"] == "claude-opus-5.5"
+    assert body["default_models"]["reviewer_claude"] == "claude-opus-5-6"
 
 
 def test_project_lifecycle_and_workspace_scaffold(

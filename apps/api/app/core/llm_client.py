@@ -14,6 +14,48 @@ class LlmConfigurationError(RuntimeError):
     """Raised when the requested LLM provider has no configured API key."""
 
 
+def _is_modern_openai_model(model: str) -> bool:
+    low = model.lower()
+    return low.startswith(("gpt-5", "gpt-6", "o1", "o3", "o4"))
+
+
+def _normalize_anthropic_model(model: str) -> str:
+    # Convert accidental dot versions like 'claude-opus-5.5' -> 'claude-opus-5-5'
+    return re.sub(r"(claude-(?:opus|sonnet|haiku)-\d+)\.(\d+)", r"\1-\2", model.strip())
+
+
+def _is_modern_anthropic_model(model: str) -> bool:
+    low = model.lower()
+    return low.startswith(("claude-opus-4-7", "claude-opus-5", "claude-sonnet-5", "claude-haiku-5"))
+
+
+def _normalize_gemini_model(model: str) -> str:
+    cleaned = model.strip()
+    if cleaned.lower() == "gemini-neon":
+        return "gemini-4-neon"
+    return cleaned
+
+
+def _raise_provider_error(resp: httpx.Response, provider: str) -> None:
+    if not resp.is_error:
+        return
+    detail = ""
+    try:
+        payload = resp.json()
+        if isinstance(payload, dict):
+            err = payload.get("error")
+            if isinstance(err, dict):
+                detail = str(err.get("message") or err.get("status") or err)
+            elif err:
+                detail = str(err)
+            elif payload.get("message"):
+                detail = str(payload["message"])
+    except Exception:  # noqa: BLE001
+        detail = resp.text.strip()[:240]
+    detail = (detail or resp.reason_phrase or "Request failed")[:300]
+    raise RuntimeError(f"{provider} HTTP {resp.status_code}: {detail}")
+
+
 def parse_model_spec(spec: str, default_provider: str = "gemini") -> tuple[str, str]:
     """Parse 'provider:model_id' or bare 'model_id' into (provider, model_id)."""
     cleaned = spec.strip()
@@ -37,9 +79,9 @@ def resolve_first_available_model(
 ) -> tuple[str, str] | None:
     """Return the first (provider, model) whose API key is configured in local settings."""
     candidates = preferred_specs or [
-        f"gemini:{get_setting('WRITER_MODEL') or 'gemini-neon'}",
+        f"gemini:{get_setting('WRITER_MODEL') or 'gemini-4-neon'}",
         f"openai:{get_setting('REVIEWER_GPT_MODEL') or 'gpt-6.3-astra'}",
-        f"anthropic:{get_setting('REVIEWER_CLAUDE_MODEL') or 'claude-opus-5.5'}",
+        f"anthropic:{get_setting('REVIEWER_CLAUDE_MODEL') or 'claude-opus-5-6'}",
     ]
     key_map = {
         "gemini": "GEMINI_API_KEY",
@@ -76,10 +118,12 @@ async def generate_text(
         provider, model = resolved
 
     if provider == "gemini":
+        model = _normalize_gemini_model(model)
         text = await _call_gemini(prompt, system_prompt, model, temperature, max_tokens, timeout)
     elif provider == "openai":
         text = await _call_openai(prompt, system_prompt, model, temperature, max_tokens, timeout)
     elif provider == "anthropic":
+        model = _normalize_anthropic_model(model)
         text = await _call_anthropic(prompt, system_prompt, model, temperature, max_tokens, timeout)
     else:
         raise LlmConfigurationError(f"Unsupported LLM provider: {provider}")
@@ -115,15 +159,25 @@ async def _call_gemini(
         body["systemInstruction"] = {"parts": [{"text": system_prompt.strip()}]}
 
     async with httpx.AsyncClient(timeout=timeout) as client:
-        resp = await client.post(endpoint, params={"key": api_key}, json=body)
-        resp.raise_for_status()
+        resp = await client.post(
+            endpoint,
+            headers={
+                "x-goog-api-key": api_key,
+                "Content-Type": "application/json",
+            },
+            json=body,
+        )
+        _raise_provider_error(resp, "Gemini")
         data = resp.json()
 
     candidates = data.get("candidates") or []
     if not candidates:
         raise RuntimeError(f"Gemini returned empty candidates: {data}")
     parts = candidates[0].get("content", {}).get("parts", [])
-    return "".join(str(p.get("text", "")) for p in parts).strip()
+    text_parts = [str(p.get("text", "")) for p in parts if p.get("text") and not p.get("thought")]
+    if not text_parts:
+        text_parts = [str(p.get("text", "")) for p in parts if p.get("text")]
+    return "".join(text_parts).strip()
 
 
 async def _call_openai(
@@ -145,6 +199,16 @@ async def _call_openai(
         messages.append({"role": "system", "content": system_prompt.strip()})
     messages.append({"role": "user", "content": prompt})
 
+    payload: dict[str, Any] = {
+        "model": model,
+        "messages": messages,
+    }
+    if _is_modern_openai_model(model):
+        payload["max_completion_tokens"] = max_tokens
+    else:
+        payload["max_tokens"] = max_tokens
+        payload["temperature"] = temperature
+
     async with httpx.AsyncClient(timeout=timeout) as client:
         resp = await client.post(
             endpoint,
@@ -152,17 +216,12 @@ async def _call_openai(
                 "Authorization": f"Bearer {api_key}",
                 "Content-Type": "application/json",
             },
-            json={
-                "model": model,
-                "messages": messages,
-                "temperature": temperature,
-                "max_tokens": max_tokens,
-            },
+            json=payload,
         )
-        resp.raise_for_status()
+        _raise_provider_error(resp, "OpenAI")
         data = resp.json()
 
-    return str(data["choices"][0]["message"]["content"]).strip()
+    return str(data["choices"][0]["message"].get("content") or "").strip()
 
 
 async def _call_anthropic(
@@ -182,9 +241,10 @@ async def _call_anthropic(
     body: dict[str, Any] = {
         "model": model,
         "max_tokens": max_tokens,
-        "temperature": temperature,
         "messages": [{"role": "user", "content": prompt}],
     }
+    if not _is_modern_anthropic_model(model):
+        body["temperature"] = temperature
     if system_prompt.strip():
         body["system"] = system_prompt.strip()
 
@@ -198,7 +258,7 @@ async def _call_anthropic(
             },
             json=body,
         )
-        resp.raise_for_status()
+        _raise_provider_error(resp, "Anthropic")
         data = resp.json()
 
     blocks = data.get("content") or []
@@ -238,6 +298,7 @@ async def generate_with_image(
     b64 = base64.b64encode(image_bytes).decode("ascii")
 
     if provider == "gemini":
+        model = _normalize_gemini_model(model)
         api_key = get_setting("GEMINI_API_KEY")
         if not api_key:
             raise LlmConfigurationError("GEMINI_API_KEY is not configured.")
@@ -261,11 +322,20 @@ async def generate_with_image(
         if system_prompt.strip():
             body["systemInstruction"] = {"parts": [{"text": system_prompt.strip()}]}
         async with httpx.AsyncClient(timeout=timeout) as client:
-            resp = await client.post(endpoint, params={"key": api_key}, json=body)
-            resp.raise_for_status()
+            resp = await client.post(
+                endpoint,
+                headers={"x-goog-api-key": api_key, "Content-Type": "application/json"},
+                json=body,
+            )
+            _raise_provider_error(resp, "Gemini")
             data = resp.json()
-        parts = data["candidates"][0]["content"]["parts"]
-        return "".join(str(p.get("text", "")) for p in parts).strip(), f"gemini:{model}"
+        parts = data["candidates"][0].get("content", {}).get("parts", [])
+        text_parts = [
+            str(p.get("text", "")) for p in parts if p.get("text") and not p.get("thought")
+        ]
+        if not text_parts:
+            text_parts = [str(p.get("text", "")) for p in parts if p.get("text")]
+        return "".join(text_parts).strip(), f"gemini:{model}"
 
     if provider == "openai":
         api_key = get_setting("OPENAI_API_KEY")
@@ -284,17 +354,24 @@ async def generate_with_image(
                 ],
             }
         )
+        payload: dict[str, Any] = {"model": model, "messages": messages}
+        if _is_modern_openai_model(model):
+            payload["max_completion_tokens"] = 1800
+        else:
+            payload["max_tokens"] = 1800
+            payload["temperature"] = 0.1
         async with httpx.AsyncClient(timeout=timeout) as client:
             resp = await client.post(
                 f"{base}/chat/completions",
                 headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"},
-                json={"model": model, "messages": messages, "temperature": 0.1, "max_tokens": 1800},
+                json=payload,
             )
-            resp.raise_for_status()
+            _raise_provider_error(resp, "OpenAI")
             data = resp.json()
-        return str(data["choices"][0]["message"]["content"]).strip(), f"openai:{model}"
+        return str(data["choices"][0]["message"].get("content") or "").strip(), f"openai:{model}"
 
     if provider == "anthropic":
+        model = _normalize_anthropic_model(model)
         api_key = get_setting("ANTHROPIC_API_KEY")
         if not api_key:
             raise LlmConfigurationError("ANTHROPIC_API_KEY is not configured.")
@@ -302,7 +379,6 @@ async def generate_with_image(
         body = {
             "model": model,
             "max_tokens": 1800,
-            "temperature": 0.1,
             "messages": [
                 {
                     "role": "user",
@@ -316,6 +392,8 @@ async def generate_with_image(
                 }
             ],
         }
+        if not _is_modern_anthropic_model(model):
+            body["temperature"] = 0.1
         if system_prompt.strip():
             body["system"] = system_prompt.strip()
         async with httpx.AsyncClient(timeout=timeout) as client:
@@ -328,7 +406,7 @@ async def generate_with_image(
                 },
                 json=body,
             )
-            resp.raise_for_status()
+            _raise_provider_error(resp, "Anthropic")
             data = resp.json()
         blocks = data.get("content") or []
         text = "".join(str(b.get("text", "")) for b in blocks if b.get("type") == "text").strip()

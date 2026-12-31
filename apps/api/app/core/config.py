@@ -27,15 +27,15 @@ SETTING_DEFAULTS: dict[str, str] = {
     "DATA_DIR": "data",
     "STUDIO_ACCESS_TOKEN": "",
     "DEFAULT_LANGUAGE": "en",
-    "WRITER_MODEL": "gemini-neon",
+    "WRITER_MODEL": "gemini-4-neon",
     "REVIEWER_GPT_MODEL": "gpt-6.3-astra",
-    "REVIEWER_CLAUDE_MODEL": "claude-opus-5.5",
+    "REVIEWER_CLAUDE_MODEL": "claude-opus-5-6",
     "R1_TERMINOLOGY_MODEL": "openai:gpt-6.3-astra",
-    "R2_LOGIC_MODEL": "anthropic:claude-opus-5.5",
-    "R3_COHESION_MODEL": "anthropic:claude-opus-5.5",
+    "R2_LOGIC_MODEL": "anthropic:claude-opus-5-6",
+    "R3_COHESION_MODEL": "anthropic:claude-opus-5-6",
     "R4_DE_AI_MODEL": "openai:gpt-6.3-astra",
-    "ARBITRATOR_MODEL": "anthropic:claude-opus-5.5",
-    "VLM_QA_MODEL": "gemini:gemini-neon",
+    "ARBITRATOR_MODEL": "anthropic:claude-opus-5-6",
+    "VLM_QA_MODEL": "gemini:gemini-4-neon",
     "GEMINI_BASE_URL": "",
     "OPENAI_BASE_URL": "",
     "ANTHROPIC_BASE_URL": "",
@@ -77,6 +77,9 @@ def get_repo_root() -> Path:
 
 
 def get_env_path() -> Path:
+    override = os.environ.get("ENV_FILE_PATH", "").strip()
+    if override:
+        return Path(override).resolve()
     return get_repo_root() / ".env"
 
 

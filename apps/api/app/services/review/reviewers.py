@@ -24,8 +24,8 @@ logger = logging.getLogger(__name__)
 
 DIMENSION_MODEL_ENV: dict[ReviewDimension, tuple[str, str]] = {
     ReviewDimension.TERMINOLOGY: ("R1_TERMINOLOGY_MODEL", "openai:gpt-6.3-astra"),
-    ReviewDimension.LOGIC: ("R2_LOGIC_MODEL", "anthropic:claude-opus-5.5"),
-    ReviewDimension.COHESION: ("R3_COHESION_MODEL", "anthropic:claude-opus-5.5"),
+    ReviewDimension.LOGIC: ("R2_LOGIC_MODEL", "anthropic:claude-opus-5-6"),
+    ReviewDimension.COHESION: ("R3_COHESION_MODEL", "anthropic:claude-opus-5-6"),
     ReviewDimension.DE_AI: ("R4_DE_AI_MODEL", "openai:gpt-6.3-astra"),
 }
 
@@ -34,7 +34,7 @@ def get_configured_review_models() -> dict[str, str]:
     models: dict[str, str] = {}
     for dim, (env_key, fallback) in DIMENSION_MODEL_ENV.items():
         models[dim.value] = get_setting(env_key) or fallback
-    models["arbitrator"] = get_setting("ARBITRATOR_MODEL") or "anthropic:claude-opus-5.5"
+    models["arbitrator"] = get_setting("ARBITRATOR_MODEL") or "anthropic:claude-opus-5-6"
     return models
 
 

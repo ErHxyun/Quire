@@ -1,14 +1,15 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { ChevronDown, Save, Trash2 } from "lucide-react";
+import { ChevronDown, Loader2, Play, Save, Trash2 } from "lucide-react";
 import {
   getSettings,
   getStoredStudioToken,
   setStoredStudioToken,
+  testSettingsKeys,
   updateSettings,
 } from "@/lib/api";
-import type { SettingsData } from "@/lib/types";
+import type { KeyTestItem, SettingsData } from "@/lib/types";
 import { FluidAlert } from "./FluidPrimitives";
 
 const MODEL_SECRETS = [
@@ -31,6 +32,8 @@ export function SettingsPanel({ onSaved }: { onSaved?: () => void }) {
   const [secretInputs, setSecretInputs] = useState<Record<string, string>>({});
   const [browserToken, setBrowserToken] = useState("");
   const [saving, setSaving] = useState(false);
+  const [testing, setTesting] = useState(false);
+  const [testResults, setTestResults] = useState<Record<string, KeyTestItem>>({});
   const [savedBanner, setSavedBanner] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -105,18 +108,48 @@ export function SettingsPanel({ onSaved }: { onSaved?: () => void }) {
     }
   }
 
+  async function handleTestKeys() {
+    setTesting(true);
+    setError(null);
+    try {
+      const res = await testSettingsKeys();
+      const map: Record<string, KeyTestItem> = {};
+      for (const item of res.results) map[item.key] = item;
+      setTestResults(map);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Key test failed.");
+    } finally {
+      setTesting(false);
+    }
+  }
+
   return (
     <form onSubmit={handleSave} className="mx-auto max-w-3xl space-y-8 p-6">
       <div className="flex items-center justify-between border-b border-hairline pb-4">
         <h1 className="font-serif text-2xl font-semibold text-ink">Settings</h1>
-        <button
-          type="submit"
-          disabled={saving}
-          className="inline-flex items-center gap-1.5 rounded-lg bg-ink px-4 py-1.5 text-xs font-medium text-white hover:bg-stone-800 disabled:opacity-50"
-        >
-          <Save className="h-3.5 w-3.5" />
-          {saving ? "Saving..." : "Save"}
-        </button>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={handleTestKeys}
+            disabled={testing}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-hairline bg-white px-3 py-1.5 text-xs font-medium text-ink hover:bg-rail disabled:opacity-50"
+          >
+            {testing ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            ) : (
+              <Play className="h-3.5 w-3.5 text-muted" />
+            )}
+            {testing ? "Testing..." : "Test Keys"}
+          </button>
+          <button
+            type="submit"
+            disabled={saving}
+            className="inline-flex items-center gap-1.5 rounded-lg bg-ink px-4 py-1.5 text-xs font-medium text-white hover:bg-stone-800 disabled:opacity-50"
+          >
+            <Save className="h-3.5 w-3.5" />
+            {saving ? "Saving..." : "Save"}
+          </button>
+        </div>
       </div>
 
       <FluidAlert tone="success" message={savedBanner ? "Saved to .env." : null} />
@@ -260,40 +293,49 @@ export function SettingsPanel({ onSaved }: { onSaved?: () => void }) {
         <div className="surface-card divide-y divide-black/[0.06] rounded-xl">
           {[...MODEL_SECRETS, ...PIPELINE_SECRETS].map((spec) => {
             const status = settings.secrets[spec.key];
+            const probe = testResults[spec.key];
             return (
-              <div
-                key={spec.key}
-                className="flex flex-col gap-2 px-4 py-2.5 sm:flex-row sm:items-center sm:justify-between"
-              >
-                <div className="flex items-center gap-2.5">
-                  <span className="text-xs font-medium text-ink">{spec.label}</span>
-                  {status?.is_set && (
-                    <span className="font-mono text-[11px] text-emerald-800">
-                      {status.masked}
-                    </span>
-                  )}
+              <div key={spec.key} className="px-4 py-2.5">
+                <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                  <div className="flex items-center gap-2.5">
+                    <span className="text-xs font-medium text-ink">{spec.label}</span>
+                    {status?.is_set && (
+                      <span className="font-mono text-[11px] text-emerald-800">
+                        {status.masked}
+                      </span>
+                    )}
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <input
+                      type="password"
+                      value={secretInputs[spec.key] || ""}
+                      onChange={(e) =>
+                        setSecretInputs({ ...secretInputs, [spec.key]: e.target.value })
+                      }
+                      placeholder={status?.is_set ? "Replace key" : "Paste key"}
+                      className="w-56 rounded-lg border border-hairline bg-paper px-2.5 py-1 font-mono text-xs text-ink focus:border-accent focus:bg-white"
+                    />
+                    {status?.is_set && (
+                      <button
+                        type="button"
+                        onClick={() => handleClearSecret(spec.key)}
+                        aria-label={`Clear ${spec.label} key`}
+                        className="rounded-md p-1.5 text-muted hover:bg-red-50 hover:text-red-600"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    )}
+                  </div>
                 </div>
-                <div className="flex items-center gap-1.5">
-                  <input
-                    type="password"
-                    value={secretInputs[spec.key] || ""}
-                    onChange={(e) =>
-                      setSecretInputs({ ...secretInputs, [spec.key]: e.target.value })
-                    }
-                    placeholder={status?.is_set ? "Replace key" : "Paste key"}
-                    className="w-56 rounded-lg border border-hairline bg-paper px-2.5 py-1 font-mono text-xs text-ink focus:border-accent focus:bg-white"
-                  />
-                  {status?.is_set && (
-                    <button
-                      type="button"
-                      onClick={() => handleClearSecret(spec.key)}
-                      aria-label={`Clear ${spec.label} key`}
-                      className="rounded-md p-1.5 text-muted hover:bg-red-50 hover:text-red-600"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </button>
-                  )}
-                </div>
+                {probe && probe.status !== "unset" && (
+                  <div
+                    className={`tabular mt-1 font-mono text-[11px] ${
+                      probe.status === "ok" ? "text-emerald-800" : "text-red-700"
+                    }`}
+                  >
+                    {probe.detail} · {probe.latency_ms}ms
+                  </div>
+                )}
               </div>
             );
           })}

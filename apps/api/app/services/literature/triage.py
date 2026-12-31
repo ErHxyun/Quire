@@ -108,21 +108,23 @@ async def _llm_triage_openai(
         'Return STRICT JSON array: [{"citekey": "...", "score": 4, "priority": "P0", "reason": "..."}].\n\n'
         f"Papers:\n{json.dumps(compact, ensure_ascii=False)}"
     )
+    payload: dict[str, object] = {
+        "model": model,
+        "messages": [
+            {
+                "role": "system",
+                "content": "You are a rigorous academic literature triage assistant. Output JSON only.",
+            },
+            {"role": "user", "content": prompt},
+        ],
+    }
+    if not model.lower().startswith(("gpt-5", "gpt-6", "o1", "o3", "o4")):
+        payload["temperature"] = 0.1
     async with httpx.AsyncClient(timeout=35.0) as client:
         resp = await client.post(
             endpoint,
             headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"},
-            json={
-                "model": model,
-                "temperature": 0.1,
-                "messages": [
-                    {
-                        "role": "system",
-                        "content": "You are a rigorous academic literature triage assistant. Output JSON only.",
-                    },
-                    {"role": "user", "content": prompt},
-                ],
-            },
+            json=payload,
         )
         resp.raise_for_status()
         content = resp.json()["choices"][0]["message"]["content"]
@@ -153,7 +155,7 @@ async def _llm_triage_gemini(
     async with httpx.AsyncClient(timeout=35.0) as client:
         resp = await client.post(
             endpoint,
-            params={"key": api_key},
+            headers={"x-goog-api-key": api_key, "Content-Type": "application/json"},
             json={"contents": [{"parts": [{"text": prompt}]}]},
         )
         resp.raise_for_status()
@@ -197,7 +199,9 @@ async def run_triage_scoring(
         openai_key = get_setting("OPENAI_API_KEY")
         try:
             if gemini_key:
-                model = get_setting("WRITER_MODEL") or "gemini-neon"
+                model = get_setting("WRITER_MODEL") or "gemini-4-neon"
+                if model.lower() == "gemini-neon":
+                    model = "gemini-4-neon"
                 llm_scores = await _llm_triage_gemini(
                     papers, topic, gemini_key, get_setting("GEMINI_BASE_URL"), model
                 )

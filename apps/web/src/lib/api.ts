@@ -35,6 +35,7 @@ import type {
   ReviewRound,
   ReviewWorkspaceResponse,
   SettingsData,
+  SettingsTestResponse,
   SynthesisOverview,
   TemplateProfile,
   TerminologyLock,
@@ -133,6 +134,12 @@ export function updateSettings(
   return apiFetch<SettingsData>("/api/settings", {
     method: "PUT",
     body: JSON.stringify(payload),
+  });
+}
+
+export function testSettingsKeys(): Promise<SettingsTestResponse> {
+  return apiFetch<SettingsTestResponse>("/api/settings/test", {
+    method: "POST",
   });
 }
 

@@ -82,6 +82,17 @@ export interface SecretStatus {
   masked: string;
 }
 
+export interface KeyTestItem {
+  key: string;
+  status: "ok" | "error" | "unset";
+  detail: string;
+  latency_ms: number;
+}
+
+export interface SettingsTestResponse {
+  results: KeyTestItem[];
+}
+
 export interface SettingsData {
   default_language: "en" | "zh" | "bilingual";
   writer_model: string;

@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from datetime import datetime
 from enum import Enum
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
@@ -140,6 +140,17 @@ class SettingsUpdateRequest(BaseModel):
     afg_profile_dir: str | None = None
     # Optional secret updates: omit or empty string keeps existing; "__CLEAR__" clears
     secrets: dict[str, str] | None = None
+
+
+class KeyTestItem(BaseModel):
+    key: str
+    status: Literal["ok", "error", "unset"]
+    detail: str = ""
+    latency_ms: int = 0
+
+
+class SettingsTestResponse(BaseModel):
+    results: list[KeyTestItem]
 
 
 class HealthResponse(BaseModel):
