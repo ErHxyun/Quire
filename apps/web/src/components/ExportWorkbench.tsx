@@ -24,7 +24,8 @@ import type {
   ExportWorkspaceResponse,
   ProjectMeta,
 } from "@/lib/types";
-import { FluidAlert } from "./FluidPrimitives";
+import { FluidAlert, FluidTabs } from "./FluidPrimitives";
+import { LatexStudio } from "./LatexStudio";
 
 interface ExportWorkbenchProps {
   project: ProjectMeta;
@@ -35,6 +36,7 @@ export function ExportWorkbench({
   project,
   onDataChanged,
 }: ExportWorkbenchProps) {
+  const [activeTab, setActiveTab] = useState<"studio" | "package">("studio");
   const [ws, setWs] = useState<ExportWorkspaceResponse | null>(null);
   const [meta, setMeta] = useState<ExportMetadataConfig | null>(null);
   const [keywordsText, setKeywordsText] = useState("");
@@ -109,61 +111,89 @@ export function ExportWorkbench({
   }
 
   return (
-    <div className="mx-auto max-w-6xl space-y-6 p-6">
-      {/* Header */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-3">
-          <h1 className="font-serif text-2xl font-semibold text-ink">Export</h1>
-          <span
-            className={`inline-flex items-center gap-1.5 text-xs font-medium ${
-              ws.preflight_passed ? "text-emerald-800" : "text-amber-800"
-            }`}
-          >
-            {ws.preflight_passed ? (
-              <CheckCircle2 className="h-3.5 w-3.5" />
-            ) : (
-              <AlertTriangle className="h-3.5 w-3.5" />
-            )}
-            {ws.preflight_passed ? "Preflight passed" : "Preflight warnings"}
-          </span>
+    <div className="flex min-h-0 flex-1 flex-col">
+      {/* Unified Top Switcher: Overleaf LaTeX Studio vs Submission & Preflight */}
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-black/[0.07] bg-paper/70 px-6 pt-2.5">
+        <div className="flex items-center gap-5">
+          <h1 className="pb-2.5 font-serif text-lg font-semibold text-ink">LaTeX Studio</h1>
+          <FluidTabs
+            layoutId="export-mode-tabs"
+            value={activeTab}
+            onChange={setActiveTab}
+            items={[
+              { id: "studio", label: "Editor & PDF" },
+              {
+                id: "package",
+                label: "Metadata & Preflight",
+                count: ws.builds.length || undefined,
+              },
+            ]}
+          />
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={loadWorkspace}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-hairline bg-white px-3 py-1.5 text-xs font-medium text-ink hover:bg-rail"
-          >
-            <RefreshCw className="h-3.5 w-3.5 text-muted" /> Recheck
-          </button>
-          {ws.latex_compiler_available && (
-            <label className="flex items-center gap-1.5 text-xs text-muted">
-              <input
-                type="checkbox"
-                checked={runCompiler}
-                onChange={(e) => setRunCompiler(e.target.checked)}
-              />
-              {ws.latex_compiler_available}
-            </label>
+        <span
+          className={`inline-flex items-center gap-1.5 pb-2.5 text-xs font-medium ${
+            ws.preflight_passed ? "text-emerald-800" : "text-amber-800"
+          }`}
+        >
+          {ws.preflight_passed ? (
+            <CheckCircle2 className="h-3.5 w-3.5" />
+          ) : (
+            <AlertTriangle className="h-3.5 w-3.5" />
           )}
-          <button
-            type="button"
-            onClick={handleBuildZip}
-            disabled={building}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-ink px-4 py-1.5 text-xs font-medium text-white hover:bg-stone-800 disabled:opacity-50"
-          >
-            {building ? (
-              <Loader2 className="h-3.5 w-3.5 animate-spin" />
-            ) : (
-              <Package className="h-3.5 w-3.5" />
-            )}
-            {building ? "Packing..." : "Build ZIP"}
-          </button>
-        </div>
+          {ws.preflight_passed ? "Preflight passed" : "Preflight warnings"}
+        </span>
       </div>
 
-      <FluidAlert tone="success" message={notice} />
-      <FluidAlert tone="error" message={error} />
+      {activeTab === "studio" ? (
+        <LatexStudio
+          project={project}
+          onDataChanged={onDataChanged}
+          onArchiveCreated={loadWorkspace}
+        />
+      ) : (
+        <div className="mx-auto w-full max-w-6xl space-y-6 overflow-y-auto p-6">
+          {/* Package Actions */}
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h2 className="font-serif text-xl font-semibold text-ink">
+              Overleaf Package &amp; Preflight
+            </h2>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={loadWorkspace}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-hairline bg-white px-3 py-1.5 text-xs font-medium text-ink hover:bg-rail"
+              >
+                <RefreshCw className="h-3.5 w-3.5 text-muted" /> Recheck
+              </button>
+              {ws.latex_compiler_available && (
+                <label className="flex items-center gap-1.5 text-xs text-muted">
+                  <input
+                    type="checkbox"
+                    checked={runCompiler}
+                    onChange={(e) => setRunCompiler(e.target.checked)}
+                  />
+                  {ws.latex_compiler_available}
+                </label>
+              )}
+              <button
+                type="button"
+                onClick={handleBuildZip}
+                disabled={building}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-ink px-4 py-1.5 text-xs font-medium text-white hover:bg-stone-800 disabled:opacity-50"
+              >
+                {building ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <Package className="h-3.5 w-3.5" />
+                )}
+                {building ? "Packing..." : "Build ZIP"}
+              </button>
+            </div>
+          </div>
+
+          <FluidAlert tone="success" message={notice} />
+          <FluidAlert tone="error" message={error} />
 
       {/* Flat Preflight List */}
       <section className="surface-card overflow-hidden rounded-xl">
@@ -406,6 +436,8 @@ export function ExportWorkbench({
           </section>
         </div>
       </div>
+        </div>
+      )}
     </div>
   );
 }

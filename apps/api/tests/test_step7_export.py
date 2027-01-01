@@ -179,3 +179,105 @@ def test_optional_studio_access_token_auth_middleware(
             == 200
         )
         assert client.get("/api/projects?token=top-secret-web-token").status_code == 200
+
+
+def test_latex_studio_file_ops_sync_diagnostics_and_pack_zip(
+    isolated_client: TestClient,
+) -> None:
+    from app.services.export.studio import parse_latex_diagnostics
+
+    proj = isolated_client.post(
+        "/api/projects",
+        json={
+            "title": "Smart Health Perspective",
+            "topic": "mental health, digital phenotyping",
+            "venue_template": "Elsevier Journal (elsarticle — Smart Health)",
+            "language": "en",
+        },
+    ).json()
+    pid = proj["id"]
+
+    # Upload multi-file Elsevier ZIP
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as zf:
+        zf.writestr("elsarticle.cls", "% elsarticle class\n")
+        zf.writestr(
+            "elsarticle-template-harv.tex",
+            "\\documentclass[preprint,12pt]{elsarticle}\n"
+            "\\journal{Smart Health}\n"
+            "\\begin{document}\n"
+            "\\begin{frontmatter}\\title{Smart Health Perspective}\\end{frontmatter}\n"
+            "\\input{sections/intro}\n"
+            "\\end{document}\n",
+        )
+        zf.writestr("sections/intro.tex", "\\section{Introduction}\nInitial draft.\n")
+
+    up = isolated_client.post(
+        f"/api/projects/{pid}/writing/template/upload",
+        files={"file": ("smarthealth.zip", buf.getvalue(), "application/zip")},
+    )
+    assert up.status_code == 200
+
+    # Opening LaTeX Studio auto-initializes from uploaded template ZIP when no pipeline draft exists
+    st = isolated_client.get(f"/api/projects/{pid}/export/studio")
+    assert st.status_code == 200
+    body = st.json()
+    assert body["entry_file"] == "elsarticle-template-harv.tex"
+    assert body["has_template_zip"] is True
+    paths = [f["path"] for f in body["files"]]
+    assert "elsarticle-template-harv.tex" in paths
+    assert "sections/intro.tex" in paths
+
+    # Read, edit, create, and delete files safely
+    rd = isolated_client.get(
+        f"/api/projects/{pid}/export/studio/file", params={"path": "sections/intro.tex"}
+    )
+    assert rd.status_code == 200
+    assert "Initial draft." in rd.json()["content"]
+
+    wr = isolated_client.put(
+        f"/api/projects/{pid}/export/studio/file",
+        json={"path": "sections/deployment.tex", "content": "\\section{Deployment}\nEdge-cloud.\n"},
+    )
+    assert wr.status_code == 200
+    assert wr.json()["path"] == "sections/deployment.tex"
+
+    # Path traversal must be rejected
+    bad = isolated_client.put(
+        f"/api/projects/{pid}/export/studio/file",
+        json={"path": "../../evil.tex", "content": "nope"},
+    )
+    assert bad.status_code == 400
+
+    # Pack live studio files into Overleaf ZIP
+    packed = isolated_client.post(f"/api/projects/{pid}/export/studio/pack-zip")
+    assert packed.status_code == 200
+    rec = packed.json()
+    assert "sections/deployment.tex" in rec["files_in_zip"]
+    assert "elsarticle-template-harv.tex" in rec["files_in_zip"]
+
+    # Delete created file
+    dl_file = isolated_client.delete(
+        f"/api/projects/{pid}/export/studio/file", params={"path": "sections/deployment.tex"}
+    )
+    assert dl_file.status_code == 200
+    assert all(f["path"] != "sections/deployment.tex" for f in dl_file.json()["files"])
+
+    # Sync from pipeline mode switches entry to main.tex
+    synced = isolated_client.post(
+        f"/api/projects/{pid}/export/studio/sync", json={"mode": "pipeline"}
+    )
+    assert synced.status_code == 200
+    assert synced.json()["entry_file"] == "main.tex"
+
+    # Verify diagnostic parser handles Tectonic + TeX classic errors & warnings
+    sample_log = (
+        "error: sections/intro.tex:14: Undefined control sequence.\n"
+        "! Missing $ inserted.\n"
+        "l.27 x_1 = 2\n"
+        "LaTeX Warning: Citation `doe2025' on page 1 undefined on input line 9.\n"
+    )
+    diags = parse_latex_diagnostics(sample_log, "main.tex")
+    assert any(d.severity == "error" and d.file == "sections/intro.tex" and d.line == 14 for d in diags)
+    assert any(d.severity == "error" and d.line == 27 for d in diags)
+    assert any(d.severity == "warning" and d.line == 9 for d in diags)

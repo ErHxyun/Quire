@@ -57,3 +57,61 @@ class ExportWorkspaceResponse(BaseModel):
 
 class BuildExportRequest(BaseModel):
     run_compiler_check: bool = False
+
+
+class StudioFileItem(BaseModel):
+    path: str
+    size_bytes: int = 0
+    editable: bool = True
+    kind: Literal["tex", "bib", "style", "pdf", "image", "other"] = "other"
+
+
+class StudioFileContent(BaseModel):
+    path: str
+    content: str
+    size_bytes: int = 0
+
+
+class StudioFileWriteRequest(BaseModel):
+    path: str = Field(..., min_length=1, max_length=200)
+    content: str = ""
+
+
+class StudioSyncRequest(BaseModel):
+    mode: Literal["pipeline", "template_raw"] = "pipeline"
+
+
+class LatexDiagnostic(BaseModel):
+    severity: Literal["error", "warning"] = "error"
+    file: str = ""
+    line: int | None = None
+    message: str
+
+
+class LatexCompileRequest(BaseModel):
+    entry_file: str | None = None
+
+
+class LatexCompileResponse(BaseModel):
+    ok: bool
+    compiler_used: str | None = None
+    entry_file: str
+    pdf_ready: bool = False
+    pdf_size_kb: int = 0
+    duration_ms: int = 0
+    log: str = ""
+    diagnostics: list[LatexDiagnostic] = Field(default_factory=list)
+
+
+class LatexStudioResponse(BaseModel):
+    compiler_available: str | None = None
+    entry_file: str = "main.tex"
+    has_template_zip: bool = False
+    files: list[StudioFileItem] = Field(default_factory=list)
+    pdf_ready: bool = False
+    pdf_updated_at: datetime | None = None
+    pdf_size_kb: int = 0
+    last_compile_ok: bool | None = None
+    last_compile_duration_ms: int = 0
+    last_compile_log: str = ""
+    diagnostics: list[LatexDiagnostic] = Field(default_factory=list)

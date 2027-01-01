@@ -11,6 +11,8 @@ import type {
   FigureWorkspaceResponse,
   HealthData,
   KnowledgeWorkspaceResponse,
+  LatexCompileResponse,
+  LatexStudioResponse,
   LiteratureDownloadResponse,
   LiteratureManifest,
   LiteratureSearchPayload,
@@ -36,6 +38,7 @@ import type {
   ReviewWorkspaceResponse,
   SettingsData,
   SettingsTestResponse,
+  StudioFileContent,
   SynthesisOverview,
   TemplateProfile,
   TerminologyLock,
@@ -770,5 +773,90 @@ export function getOverleafZipDownloadUrl(
 ): string {
   return appendTokenParam(
     `${API_BASE}/api/projects/${encodeURIComponent(projectId)}/export/download/${encodeURIComponent(zipFilename)}`
+  );
+}
+
+// --- Stage 7+: Overleaf-Style Visual LaTeX Studio ---
+
+export function getLatexStudio(projectId: string): Promise<LatexStudioResponse> {
+  return apiFetch<LatexStudioResponse>(
+    `/api/projects/${encodeURIComponent(projectId)}/export/studio`
+  );
+}
+
+export function readStudioFile(
+  projectId: string,
+  path: string
+): Promise<StudioFileContent> {
+  return apiFetch<StudioFileContent>(
+    `/api/projects/${encodeURIComponent(projectId)}/export/studio/file?path=${encodeURIComponent(path)}`
+  );
+}
+
+export function writeStudioFile(
+  projectId: string,
+  path: string,
+  content: string
+): Promise<StudioFileContent> {
+  return apiFetch<StudioFileContent>(
+    `/api/projects/${encodeURIComponent(projectId)}/export/studio/file`,
+    { method: "PUT", body: JSON.stringify({ path, content }) }
+  );
+}
+
+export function deleteStudioFile(
+  projectId: string,
+  path: string
+): Promise<LatexStudioResponse> {
+  return apiFetch<LatexStudioResponse>(
+    `/api/projects/${encodeURIComponent(projectId)}/export/studio/file?path=${encodeURIComponent(path)}`,
+    { method: "DELETE" }
+  );
+}
+
+export function syncLatexStudio(
+  projectId: string,
+  mode: "pipeline" | "template_raw"
+): Promise<LatexStudioResponse> {
+  return apiFetch<LatexStudioResponse>(
+    `/api/projects/${encodeURIComponent(projectId)}/export/studio/sync`,
+    { method: "POST", body: JSON.stringify({ mode }) }
+  );
+}
+
+export function compileLatexStudio(
+  projectId: string,
+  entryFile?: string
+): Promise<LatexCompileResponse> {
+  return apiFetch<LatexCompileResponse>(
+    `/api/projects/${encodeURIComponent(projectId)}/export/studio/compile`,
+    { method: "POST", body: JSON.stringify({ entry_file: entryFile ?? null }) }
+  );
+}
+
+export async function fetchStudioPdfBlob(projectId: string): Promise<Blob> {
+  const token = getStoredStudioToken();
+  const headers: Record<string, string> = {};
+  if (token) headers["X-Studio-Token"] = token;
+  const resp = await fetch(
+    `${API_BASE}/api/projects/${encodeURIComponent(projectId)}/export/studio/pdf?t=${Date.now()}`,
+    { headers, cache: "no-store" }
+  );
+  if (!resp.ok) {
+    throw new Error(`Could not load PDF (${resp.status}).`);
+  }
+  return resp.blob();
+}
+
+export function getStudioPdfDownloadUrl(projectId: string): string {
+  return appendTokenParam(
+    `${API_BASE}/api/projects/${encodeURIComponent(projectId)}/export/studio/pdf?download=1`
+  );
+}
+
+export function packLatexStudioZip(projectId: string): Promise<ExportBuildRecord> {
+  return apiFetch<ExportBuildRecord>(
+    `/api/projects/${encodeURIComponent(projectId)}/export/studio/pack-zip`,
+    { method: "POST" }
   );
 }

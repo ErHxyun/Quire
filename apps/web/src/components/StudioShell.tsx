@@ -60,7 +60,7 @@ const STAGE_META: Record<
   writing: { label: "Writing", step: 5, icon: PenTool },
   review: { label: "Review", step: 6, icon: ShieldCheck },
   figures: { label: "Figures", step: 7, icon: ImageIcon },
-  export: { label: "Export", step: 8, icon: Package },
+  export: { label: "LaTeX Studio", step: 8, icon: Package },
 };
 
 function statusDotClass(status: StageState["status"]): string {
@@ -411,7 +411,9 @@ export function StudioShell() {
               initial={reduced ? { opacity: 0 } : { opacity: 0, y: 5 }}
               animate={{ opacity: 1, y: 0 }}
               transition={reduced ? { duration: 0.1 } : SPRING.snappy}
-              className="flex min-h-0 flex-1 flex-col overflow-y-auto"
+              className={`flex min-h-0 flex-1 flex-col ${
+                activeView === "export" ? "overflow-hidden" : "overflow-y-auto"
+              }`}
             >
               {activeView === "settings" ? (
                 <SettingsPanel onSaved={refreshCore} />

@@ -692,3 +692,48 @@ export interface ExportWorkspaceResponse {
   builds: ExportBuildRecord[];
   latex_compiler_available: string | null;
 }
+
+export interface StudioFileItem {
+  path: string;
+  size_bytes: number;
+  editable: boolean;
+  kind: "tex" | "bib" | "style" | "pdf" | "image" | "other";
+}
+
+export interface StudioFileContent {
+  path: string;
+  content: string;
+  size_bytes: number;
+}
+
+export interface LatexDiagnostic {
+  severity: "error" | "warning";
+  file: string;
+  line: number | null;
+  message: string;
+}
+
+export interface LatexCompileResponse {
+  ok: boolean;
+  compiler_used: string | null;
+  entry_file: string;
+  pdf_ready: boolean;
+  pdf_size_kb: number;
+  duration_ms: number;
+  log: string;
+  diagnostics: LatexDiagnostic[];
+}
+
+export interface LatexStudioResponse {
+  compiler_available: string | null;
+  entry_file: string;
+  has_template_zip: boolean;
+  files: StudioFileItem[];
+  pdf_ready: boolean;
+  pdf_updated_at: string | null;
+  pdf_size_kb: number;
+  last_compile_ok: boolean | null;
+  last_compile_duration_ms: number;
+  last_compile_log: string;
+  diagnostics: LatexDiagnostic[];
+}
