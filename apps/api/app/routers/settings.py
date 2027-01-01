@@ -103,16 +103,19 @@ async def _probe_single_key(key: str) -> KeyTestItem:
                 if r.is_error:
                     raise RuntimeError(f"HTTP {r.status_code}: {r.text[:160]}")
             detail = "OK (IEEE Xplore)"
-        elif key == "SERPAPI_API_KEY":
-            async with httpx.AsyncClient(timeout=15.0) as client:
-                r = await client.get(
-                    "https://serpapi.com/account.json",
-                    params={"api_key": val},
+        elif key == "KEIROLABS_API_KEY":
+            async with httpx.AsyncClient(timeout=20.0) as client:
+                r = await client.post(
+                    "https://api.keirolabs.cloud/api/v2/search/lite",
+                    headers={
+                        "Authorization": f"Bearer {val}",
+                        "Content-Type": "application/json",
+                    },
+                    json={"query": "transformer attention", "maxResults": 1},
                 )
                 if r.is_error:
                     raise RuntimeError(f"HTTP {r.status_code}: {r.text[:160]}")
-                rem = r.json().get("total_searches_left")
-            detail = f"OK ({rem} left)" if rem is not None else "OK"
+            detail = "OK (KeiroLabs)"
         elif key == "SEMANTIC_SCHOLAR_API_KEY":
             async with httpx.AsyncClient(timeout=15.0) as client:
                 r = await client.get(

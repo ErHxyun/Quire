@@ -22,7 +22,7 @@ const PIPELINE_SECRETS = [
   { key: "MINERU_API_KEY", label: "MinerU OCR" },
   { key: "MISTRAL_API_KEY", label: "Mistral OCR" },
   { key: "IEEE_XPLORE_API_KEY", label: "IEEE Xplore" },
-  { key: "SERPAPI_API_KEY", label: "SerpAPI (Scholar)" },
+  { key: "KEIROLABS_API_KEY", label: "KeiroLabs (Scholar)" },
   { key: "SEMANTIC_SCHOLAR_API_KEY", label: "Semantic Scholar" },
   { key: "NCBI_API_KEY", label: "PubMed (NCBI)" },
 ];

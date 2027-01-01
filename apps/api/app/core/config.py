@@ -16,7 +16,7 @@ SECRET_KEYS: tuple[str, ...] = (
     "SEMANTIC_SCHOLAR_API_KEY",
     "IEEE_XPLORE_API_KEY",
     "NCBI_API_KEY",
-    "SERPAPI_API_KEY",
+    "KEIROLABS_API_KEY",
 )
 
 SETTING_DEFAULTS: dict[str, str] = {

@@ -32,7 +32,7 @@ async def health_check() -> HealthResponse:
             "mineru": settings.secrets["MINERU_API_KEY"].is_set,
             "mistral": settings.secrets["MISTRAL_API_KEY"].is_set,
             "ieee": settings.secrets["IEEE_XPLORE_API_KEY"].is_set,
-            "serpapi": settings.secrets["SERPAPI_API_KEY"].is_set,
+            "keirolabs": settings.secrets["KEIROLABS_API_KEY"].is_set,
         },
         default_models={
             "writer": settings.writer_model,

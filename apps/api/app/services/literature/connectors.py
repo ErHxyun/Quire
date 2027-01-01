@@ -6,6 +6,7 @@ import re
 import time
 import xml.etree.ElementTree as ET
 from typing import Any
+from urllib.parse import urlparse
 
 import httpx
 
@@ -606,63 +607,91 @@ async def _search_google_scholar(
     year_from: int | None = None,
     year_to: int | None = None,
 ) -> tuple[list[RawCandidatePaper], SourceSearchReport]:
-    api_key = get_setting("SERPAPI_API_KEY")
+    api_key = get_setting("KEIROLABS_API_KEY")
     if not api_key:
         return [], SourceSearchReport(
             source=LiteratureSource.GOOGLE_SCHOLAR.value,
             status="skipped",
             count=0,
             latency_ms=0,
-            note="Add SERPAPI_API_KEY in Settings for Google Scholar API (or import .bib from Scholar/Zotero).",
+            note="Add KEIROLABS_API_KEY in Settings for KeiroLabs Google/Scholar search (or import .bib).",
         )
 
     t0 = time.perf_counter()
-    params: dict[str, Any] = {
-        "engine": "google_scholar",
-        "q": query,
-        "num": min(limit, 20),
-        "api_key": api_key,
-    }
+    q_parts = [query.strip()]
+    if "site:" not in query.lower():
+        q_parts.append("(paper OR preprint OR pdf)")
     if year_from:
-        params["as_ylo"] = year_from
+        q_parts.append(f"after:{year_from - 1}-12-31")
     if year_to:
-        params["as_yhi"] = year_to
+        q_parts.append(f"before:{year_to + 1}-01-01")
+    effective_query = " ".join(q_parts)
 
-    resp = await client.get("https://serpapi.com/search.json", params=params)
+    headers = {
+        "Authorization": f"Bearer {api_key}",
+        "Content-Type": "application/json",
+    }
+    max_results = min(max(limit, 1), 20)
+    endpoint_label = "Via KeiroLabs Google Search"
+    resp = await client.post(
+        "https://api.keirolabs.cloud/api/v2/search/google",
+        headers=headers,
+        json={"query": effective_query, "maxResults": max_results, "lang": "en"},
+    )
+    if resp.status_code in (403, 404):
+        endpoint_label = "Via KeiroLabs Lite Search"
+        resp = await client.post(
+            "https://api.keirolabs.cloud/api/v2/search/lite",
+            headers=headers,
+            json={"query": effective_query, "maxResults": min(max_results, 10)},
+        )
     resp.raise_for_status()
-    results = resp.json().get("organic_results", [])
+    payload = resp.json()
+    results = payload.get("results") or payload.get("organic") or payload.get("data") or []
 
     papers: list[RawCandidatePaper] = []
     for item in results:
+        if not isinstance(item, dict):
+            continue
         title = _clean_text(item.get("title"))
         if not title:
             continue
-        pub_summary = _clean_text((item.get("publication_info") or {}).get("summary"))
-        year_match = re.search(r"(19|20)\d{2}", pub_summary)
+        link = (item.get("url") or item.get("link") or "").strip() or None
+        snippet = _clean_text(
+            item.get("snippet") or item.get("description") or str(item.get("content") or "")[:600]
+        )
+        date_text = str(item.get("date") or item.get("publishedDate") or "")
+        year_match = re.search(r"\b(19|20)\d{2}\b", f"{date_text} {snippet} {title}")
         year = int(year_match.group(0)) if year_match else None
-        authors = [
-            _clean_text(a.get("name"))
-            for a in (item.get("publication_info") or {}).get("authors", [])
-            if a.get("name")
-        ]
+
+        doi_match = re.search(
+            r"10\.\d{4,9}/[-._;()/:A-Za-z0-9]+",
+            f"{link or ''} {snippet}",
+        )
+        doi = _normalize_doi(doi_match.group(0).rstrip(".,;)")) if doi_match else None
+
+        arxiv_id = _extract_arxiv_id(link) if link and "arxiv.org" in link.lower() else None
         pdf_url: str | None = None
-        for res in item.get("resources", []):
-            if (res.get("file_format") or "").upper() == "PDF":
-                pdf_url = res.get("link")
-                break
-        cited = ((item.get("inline_links") or {}).get("cited_by") or {}).get("total")
+        if arxiv_id:
+            pdf_url = f"https://arxiv.org/pdf/{arxiv_id}.pdf"
+        elif link and (link.lower().endswith(".pdf") or "/pdf/" in link.lower()):
+            pdf_url = link
+
+        host = urlparse(link).netloc.replace("www.", "") if link else ""
         papers.append(
             RawCandidatePaper(
                 title=title,
-                authors=authors,
+                authors=[],
                 year=year,
-                venue=pub_summary,
-                url=item.get("link"),
+                venue=host or "Web / Scholar",
+                doi=doi,
+                arxiv_id=arxiv_id,
+                url=link,
                 pdf_url=pdf_url,
-                abstract=_clean_text(item.get("snippet")),
-                citation_count=cited if isinstance(cited, int) else None,
+                abstract=snippet,
+                citation_count=None,
                 source=LiteratureSource.GOOGLE_SCHOLAR,
-                # Google Scholar snippets lack DOI; pass through 2-stage metadata verifier
+                # Web/Scholar snippets pass through 2-stage metadata verifier (CrossRef/OpenAlex)
                 authoritative=False,
             )
         )
@@ -673,7 +702,7 @@ async def _search_google_scholar(
         status="ok",
         count=len(papers),
         latency_ms=ms,
-        note="Via SerpAPI Google Scholar",
+        note=endpoint_label,
     )
 
 
