@@ -3,11 +3,12 @@ FROM python:3.13-slim
 WORKDIR /repo/apps/api
 
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends ca-certificates curl git fontconfig libfontconfig1 fonts-dejavu-core \
+    && apt-get install -y --no-install-recommends \
+       ca-certificates curl git fontconfig libfontconfig1 fonts-dejavu-core libgraphite2-3 libharfbuzz0b \
     && rm -rf /var/lib/apt/lists/* \
     && pip install --no-cache-dir uv \
-    && curl --proto '=https' --tlsv1.2 -fsSL https://drop-sh.fullyjustified.net | sh \
-    && mv tectonic /usr/local/bin/tectonic \
+    && curl -fsSL "https://github.com/tectonic-typesetting/tectonic/releases/download/tectonic%400.17.0/tectonic-0.17.0-x86_64-unknown-linux-musl.tar.gz" \
+       | tar -xz -C /usr/local/bin/ \
     && chmod +x /usr/local/bin/tectonic \
     && tectonic --version
 
