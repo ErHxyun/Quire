@@ -14,6 +14,7 @@ from app.schemas.models import (
     SettingsTestResponse,
     SettingsUpdateRequest,
 )
+from app.services.literature.connectors import semantic_scholar_get
 
 router = APIRouter(prefix="/api/settings", tags=["settings"])
 
@@ -117,15 +118,16 @@ async def _probe_single_key(key: str) -> KeyTestItem:
                     raise RuntimeError(f"HTTP {r.status_code}: {r.text[:160]}")
             detail = "OK (KeiroLabs)"
         elif key == "SEMANTIC_SCHOLAR_API_KEY":
-            async with httpx.AsyncClient(timeout=15.0) as client:
-                r = await client.get(
+            async with httpx.AsyncClient(timeout=20.0) as client:
+                r = await semantic_scholar_get(
+                    client,
                     "https://api.semanticscholar.org/graph/v1/paper/search",
                     params={"query": "transformer", "limit": 1},
-                    headers={"x-api-key": val},
+                    api_key=val,
                 )
                 if r.is_error:
                     raise RuntimeError(f"HTTP {r.status_code}: {r.text[:160]}")
-            detail = "OK (Semantic Scholar)"
+            detail = "OK (Semantic Scholar · 1 RPS guarded)"
         else:
             detail = "OK"
 

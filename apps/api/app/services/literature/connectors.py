@@ -187,6 +187,46 @@ async def _search_openalex(
     )
 
 
+_S2_RATE_LOCK = asyncio.Lock()
+_S2_LAST_REQUEST_AT = 0.0
+_S2_MIN_INTERVAL_SEC = 1.1  # Enforce <= 1 RPS cumulative across all S2 endpoints
+
+
+async def semantic_scholar_get(
+    client: httpx.AsyncClient,
+    url: str,
+    params: dict[str, Any],
+    api_key: str = "",
+    max_retries: int = 2,
+) -> httpx.Response:
+    """Rate-limited Semantic Scholar GET (<= 1 RPS cumulative + exponential backoff on 429)."""
+    global _S2_LAST_REQUEST_AT
+    headers: dict[str, str] = {}
+    if api_key:
+        headers["x-api-key"] = api_key
+
+    resp: httpx.Response | None = None
+    for attempt in range(max_retries + 1):
+        async with _S2_RATE_LOCK:
+            now = time.monotonic()
+            wait_sec = _S2_MIN_INTERVAL_SEC - (now - _S2_LAST_REQUEST_AT)
+            if wait_sec > 0:
+                await asyncio.sleep(wait_sec)
+            resp = await client.get(url, params=params, headers=headers)
+            _S2_LAST_REQUEST_AT = time.monotonic()
+        if resp.status_code != 429 or attempt == max_retries:
+            return resp
+        retry_after = resp.headers.get("Retry-After")
+        backoff = (
+            float(retry_after)
+            if retry_after and retry_after.isdigit()
+            else (1.5 * (2**attempt))
+        )
+        await asyncio.sleep(min(backoff, 6.0))
+    assert resp is not None
+    return resp
+
+
 async def _search_semantic_scholar(
     client: httpx.AsyncClient,
     query: str,
@@ -204,12 +244,8 @@ async def _search_semantic_scholar(
     if year_from or year_to:
         params["year"] = f"{year_from or ''}-{year_to or ''}"
 
-    headers: dict[str, str] = {}
     api_key = get_setting("SEMANTIC_SCHOLAR_API_KEY")
-    if api_key:
-        headers["x-api-key"] = api_key
-
-    resp = await client.get(url, params=params, headers=headers)
+    resp = await semantic_scholar_get(client, url, params=params, api_key=api_key)
     ms = int((time.perf_counter() - t0) * 1000)
     if resp.status_code == 429:
         return [], SourceSearchReport(
