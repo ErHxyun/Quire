@@ -384,6 +384,7 @@ export interface TemplateProfile {
   target_word_budget: number;
   required_blocks: string[];
   packages: string[];
+  journal_name?: string;
   uploaded_files: string[];
   main_tex_sample: string;
   source: "uploaded_zip" | "preset";

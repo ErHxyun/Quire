@@ -99,6 +99,7 @@ export function TemplateWorkbench({
         bib_style: profile.bib_style,
         page_limit: profile.page_limit,
         target_word_budget: profile.target_word_budget,
+        journal_name: profile.journal_name ?? "",
         confirmed: true,
       });
       setProfile(updated);
@@ -315,6 +316,19 @@ export function TemplateWorkbench({
                 className="tabular w-full rounded-lg border border-hairline bg-paper px-2.5 py-1.5 font-mono text-xs text-ink"
               />
             </div>
+            {(profile.document_class.toLowerCase().includes("elsarticle") ||
+              profile.journal_name) && (
+              <div>
+                <label className="mb-1 block text-[11px] text-muted">Journal</label>
+                <input
+                  type="text"
+                  value={profile.journal_name ?? ""}
+                  onChange={(e) => setProfile({ ...profile, journal_name: e.target.value })}
+                  placeholder="Smart Health"
+                  className="w-full rounded-lg border border-hairline bg-paper px-2.5 py-1.5 text-xs text-ink"
+                />
+              </div>
+            )}
           </div>
 
           {profile.required_blocks.length > 0 && (
@@ -333,8 +347,13 @@ export function TemplateWorkbench({
 
           {profile.uploaded_files.length > 0 && (
             <div className="border-t border-hairline pt-3">
-              <div className="text-[11px] text-muted">
-                Files ({profile.uploaded_files.length})
+              <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted">
+                <span>Files ({profile.uploaded_files.length})</span>
+                {profile.main_tex_sample && (
+                  <span className="font-mono text-[10px] text-ink">
+                    Entry: {profile.main_tex_sample}
+                  </span>
+                )}
               </div>
               <div className="mt-1.5 flex flex-wrap gap-1.5 font-mono text-[10px] text-subtle">
                 {profile.uploaded_files.slice(0, 16).map((f) => (

@@ -118,6 +118,22 @@ TEMPLATE_PRESETS: dict[str, dict[str, Any]] = {
         "required_blocks": ["keywords"],
         "packages": ["graphicx", "amsmath", "booktabs"],
     },
+    "elsevier_elsarticle": {
+        "preset_id": "elsevier_elsarticle",
+        "name": "Elsevier Journal (elsarticle — Smart Health, MedIA, PR)",
+        "document_class": "elsarticle",
+        "class_options": "preprint,12pt",
+        "columns": 1,
+        "single_col_width_in": 5.5,
+        "double_col_width_in": 5.5,
+        "citation_command": r"\cite",
+        "bib_style": "elsarticle-num",
+        "page_limit": 20,
+        "target_word_budget": 9500,
+        "required_blocks": ["frontmatter", "keyword"],
+        "packages": ["amsmath", "amssymb", "booktabs"],
+        "journal_name": "Smart Health",
+    },
 }
 
 
@@ -139,22 +155,57 @@ def build_preset_profile(preset_id: str) -> TemplateProfile:
     )
 
 
+def _strip_tex_comments(tex_content: str) -> str:
+    """Remove unescaped LaTeX % line comments so commented boilerplate never skews inference."""
+    return re.sub(r"(?<!\\)%[^\n]*", "", tex_content)
+
+
+def _score_main_tex_candidate(rel: str, content: str) -> tuple[int, int]:
+    """Rank candidate .tex entry points (higher score wins; shorter path breaks ties)."""
+    active = _strip_tex_comments(content)
+    if r"\documentclass" not in active:
+        return (-1, -len(rel))
+
+    score = 0
+    if re.search(r"\\(?:input|include)\{[^}]+\}", active):
+        score += 100
+    j_match = re.search(r"\\journal\{([^}]+)\}", active)
+    if j_match and j_match.group(1).strip().lower() not in ("", "nuclear physics b"):
+        score += 50
+    t_match = re.search(r"\\title\{([^}]+)\}", active)
+    if t_match and t_match.group(1).strip().lower() not in ("", "title", "article title"):
+        score += 30
+    low = rel.lower()
+    if "main" in low:
+        score += 15
+    if "/" not in rel:
+        score += 10
+    return (score, -len(rel))
+
+
 def _infer_layout_from_tex(tex_content: str, file_names: list[str]) -> dict[str, Any]:
     """Inspect uploaded Overleaf LaTeX template source to infer exact class, widths, macros & blocks."""
+    active_tex = _strip_tex_comments(tex_content)
+
     doc_match = re.search(
         r"\\documentclass(?:\[(?P<opts>[^\]]*)\])?\{(?P<cls>[^}]+)\}",
-        tex_content,
+        active_tex,
     )
     doc_class = doc_match.group("cls").strip() if doc_match else "article"
     class_opts = doc_match.group("opts").strip() if (doc_match and doc_match.group("opts")) else ""
 
-    bib_match = re.search(r"\\bibliographystyle\{([^}]+)\}", tex_content)
+    bib_match = re.search(r"\\bibliographystyle\{([^}]+)\}", active_tex)
     bib_style = bib_match.group(1).strip() if bib_match else ""
+
+    journal_match = re.search(r"\\journal\{([^}]+)\}", active_tex)
+    journal_name = journal_match.group(1).strip() if journal_match else ""
+    if journal_name.lower() == "nuclear physics b":
+        journal_name = ""
 
     packages = sorted(
         {
             pkg.strip()
-            for grp in re.findall(r"\\usepackage(?:\[[^\]]*\])?\{([^}]+)\}", tex_content)
+            for grp in re.findall(r"\\usepackage(?:\[[^\]]*\])?\{([^}]+)\}", active_tex)
             for pkg in grp.split(",")
             if pkg.strip()
         }
@@ -173,7 +224,7 @@ def _infer_layout_from_tex(tex_content: str, file_names: list[str]) -> dict[str,
     double_w = 7.0 if columns == 2 else 5.5
     cite_cmd = (
         r"\citep"
-        if (r"\citep" in tex_content or "natbib" in packages or low_cls == "acmart")
+        if (r"\citep" in active_tex or "natbib" in packages or low_cls == "acmart")
         else r"\cite"
     )
     required_blocks: list[str] = []
@@ -181,7 +232,23 @@ def _infer_layout_from_tex(tex_content: str, file_names: list[str]) -> dict[str,
     word_budget = 6500
     name = f"Uploaded Template ({doc_class})"
 
-    if low_cls == "acmart" or "acmart.cls" in all_files_lower:
+    if low_cls in ("elsarticle", "cas-sc", "cas-dc") or "elsarticle.cls" in all_files_lower:
+        preset_key = "elsevier_elsarticle"
+        is_two_col = "twocolumn" in low_opts or "5p" in low_opts or low_cls == "cas-dc"
+        columns = 2 if is_two_col else 1
+        single_w = 3.45 if is_two_col else 5.5
+        double_w = 7.15 if is_two_col else 5.5
+        bib_style = bib_style or ("elsarticle-harv" if "authoryear" in low_opts else "elsarticle-num")
+        is_author_year = "authoryear" in low_opts or "harv" in bib_style.lower()
+        cite_cmd = r"\citep" if is_author_year else r"\cite"
+        required_blocks = ["frontmatter", "keyword"]
+        page_limit = 20
+        word_budget = 9500
+        if journal_name:
+            name = f"Elsevier {journal_name} ({doc_class}[{class_opts or 'preprint,12pt'}])"
+        else:
+            name = f"Uploaded Elsevier Template ({doc_class}[{class_opts or 'preprint,12pt'}])"
+    elif low_cls == "acmart" or "acmart.cls" in all_files_lower:
         preset_key = "acm_sigconf"
         name = f"Uploaded ACM Template ({doc_class}[{class_opts or 'sigconf'}])"
         is_single = "manuscript" in low_opts or "acmsmall" in low_opts
@@ -249,9 +316,9 @@ def _infer_layout_from_tex(tex_content: str, file_names: list[str]) -> dict[str,
         page_limit = 15
         word_budget = 7500
 
-    # Also detect required blocks directly in sample .tex
-    for block in ("CCSXML", "IEEEkeywords", "keywords"):
-        if block in tex_content and block not in required_blocks:
+    # Also detect required blocks directly in active sample .tex
+    for block in ("CCSXML", "IEEEkeywords", "keywords", "keyword", "frontmatter"):
+        if block in active_tex and block not in required_blocks:
             required_blocks.append(block)
 
     return {
@@ -268,6 +335,7 @@ def _infer_layout_from_tex(tex_content: str, file_names: list[str]) -> dict[str,
         "target_word_budget": word_budget,
         "required_blocks": required_blocks,
         "packages": packages,
+        "journal_name": journal_name,
     }
 
 
@@ -304,20 +372,20 @@ def extract_and_parse_template_zip(template_dir: Path, raw_bytes: bytes) -> Temp
     if not extracted:
         raise HTTPException(status_code=400, detail="ZIP archive contained no extractable files.")
 
-    # Locate primary .tex sample containing \documentclass
+    # Locate primary .tex entry point (prefer active multi-file manuscripts over boilerplate samples)
     main_tex_rel = ""
     main_tex_content = ""
     tex_files = [f for f in extracted if f.lower().endswith(".tex")]
-    for rel in sorted(
-        tex_files, key=lambda x: (0 if "main" in x.lower() or "sample" in x.lower() else 1, len(x))
-    ):
+    best_score = (-1, -10**9)
+    for rel in tex_files:
         content = (raw_dir / rel).read_text(encoding="utf-8", errors="replace")
-        if r"\documentclass" in content:
+        score = _score_main_tex_candidate(rel, content)
+        if score[0] >= 0 and score > best_score:
+            best_score = score
             main_tex_rel = rel
             main_tex_content = content
-            break
     if not main_tex_content and tex_files:
-        main_tex_rel = tex_files[0]
+        main_tex_rel = min(tex_files, key=len)
         main_tex_content = (raw_dir / main_tex_rel).read_text(encoding="utf-8", errors="replace")
 
     inferred = _infer_layout_from_tex(main_tex_content, extracted)

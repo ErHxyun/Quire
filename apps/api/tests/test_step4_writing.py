@@ -189,3 +189,70 @@ def test_step4_template_gate_and_paragraph_by_paragraph_drafting(
     # Verify section .tex and manuscript_v1.tex were written to disk
     assert (ws / "04_draft" / "sections" / "03_methodology.tex").is_file()
     assert (ws / "04_draft" / "manuscript_v1.tex").is_file()
+
+
+def test_elsevier_elsarticle_zip_parsing_and_frontmatter_export(tmp_path: Path) -> None:
+    from app.schemas.export import AuthorMetadata, ExportMetadataConfig
+    from app.services.export.packager import render_overleaf_main_tex
+    from app.services.writing.template_parser import extract_and_parse_template_zip
+
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as zf:
+        zf.writestr("elsarticle.cls", "% elsarticle class\n")
+        zf.writestr("elsarticle-num.bst", "% numeric bst\n")
+        # Shorter boilerplate sample that should NOT beat the active multi-file entry
+        zf.writestr(
+            "elsarticle-template-num.tex",
+            "\\documentclass[preprint,12pt]{elsarticle}\n"
+            "\\journal{Nuclear Physics B}\n"
+            "\\begin{document}\n\\title{Article Title}\n\\end{document}\n",
+        )
+        # Actual Smart Health manuscript entry with comments & \input
+        zf.writestr(
+            "elsarticle-template-harv.tex",
+            "%% \\documentclass[authoryear,preprint,review,12pt]{elsarticle}\n"
+            "\\documentclass[preprint,12pt]{elsarticle}\n"
+            "\\journal{Smart Health}\n"
+            "% \\journal{Nuclear Physics B}\n"
+            "\\usepackage{amsmath}\n"
+            "\\usepackage{amssymb}\n"
+            "% \\citep{commented_example}\n"
+            "\\begin{document}\n"
+            "\\begin{frontmatter}\n"
+            "\\title{Closed-Loop Mental Health Intelligence}\n"
+            "\\begin{keyword} Mental Health \\end{keyword}\n"
+            "\\end{frontmatter}\n"
+            "\\input{sections/intro}\n"
+            "%% \\bibliographystyle{elsarticle-harv}\n"
+            "\\bibliographystyle{elsarticle-num}\n"
+            "\\bibliography{refs/main}\n"
+            "\\end{document}\n",
+        )
+        zf.writestr("sections/intro.tex", "\\section{Introduction}\nHello.\n")
+
+    profile = extract_and_parse_template_zip(tmp_path / "tpl", buf.getvalue())
+    assert profile.preset_id == "elsevier_elsarticle"
+    assert profile.document_class == "elsarticle"
+    assert profile.journal_name == "Smart Health"
+    assert profile.main_tex_sample == "elsarticle-template-harv.tex"
+    assert profile.bib_style == "elsarticle-num"
+    assert profile.citation_command == r"\cite"
+    assert profile.columns == 1
+
+    main_tex = render_overleaf_main_tex(
+        ExportMetadataConfig(
+            title="Closed-Loop Mental Health Intelligence",
+            authors=[AuthorMetadata(name="Xiyun Hu", affiliation="UNC", email="huxiyun@unc.edu")],
+            keywords=["Mental Health", "Digital Phenotyping"],
+        ),
+        profile,
+        None,
+    )
+    assert r"\journal{Smart Health}" in main_tex
+    assert r"\begin{frontmatter}" in main_tex
+    assert r"\end{frontmatter}" in main_tex
+    assert r"\begin{keyword}" in main_tex
+    assert r"\sep" in main_tex
+    assert r"\maketitle" not in main_tex
+    assert r"\usepackage{natbib}" not in main_tex
+    assert r"\bibliographystyle{elsarticle-num}" in main_tex

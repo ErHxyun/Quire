@@ -236,7 +236,7 @@ Output ONLY the single LaTeX paragraph text. Escape `%` as `\\%`. Do not include
     model_used = "local_template_fallback"
 
     if use_llm:
-        writer_spec = f"gemini:{get_setting('WRITER_MODEL') or 'gemini-neon'}"
+        writer_spec = get_setting("WRITER_MODEL") or "gemini-4-neon"
         try:
             raw, label = await generate_text(
                 prompt=prompt,
@@ -305,21 +305,48 @@ def assemble_manuscript_tex(
     doc_cls = template.document_class if template else "acmart"
     opts = f"[{template.class_options}]" if (template and template.class_options) else ""
     bib_style = template.bib_style if template else "ACM-Reference-Format"
+    low_cls = doc_cls.lower()
+    is_elsevier = low_cls in ("elsarticle", "cas-sc", "cas-dc")
 
-    lines = [
-        f"\\documentclass{opts}{{{doc_cls}}}",
-        r"\usepackage{booktabs}",
-        r"\usepackage{amsmath}",
-        r"\usepackage{graphicx}",
-        "",
-        r"\begin{document}",
-        f"\\title{{{project_title}}}",
-        r"\author{Anonymous Author(s)}",
-        r"\maketitle",
-        "",
-    ]
-    for sec in outline.sections:
-        lines.append(assemble_section_tex(sec))
+    lines = [f"\\documentclass{opts}{{{doc_cls}}}"]
+    if is_elsevier and template and template.journal_name:
+        lines.append(f"\\journal{{{template.journal_name}}}")
+    lines.extend([r"\usepackage{booktabs}", r"\usepackage{amsmath}"])
+    if is_elsevier:
+        lines.append(r"\usepackage{amssymb}")
+    else:
+        lines.append(r"\usepackage{graphicx}")
+    lines.extend(["", r"\begin{document}"])
+
+    if is_elsevier:
+        abstract_secs = [s for s in outline.sections if s.id == "00_abstract"]
+        body_secs = [s for s in outline.sections if s.id != "00_abstract"]
+        lines.extend(
+            [
+                "",
+                r"\begin{frontmatter}",
+                f"\\title{{{project_title}}}",
+                r"\author{Anonymous Author(s)}",
+                "",
+            ]
+        )
+        for sec in abstract_secs:
+            lines.append(assemble_section_tex(sec))
+        lines.extend([r"\end{frontmatter}", ""])
+        for sec in body_secs:
+            lines.append(assemble_section_tex(sec))
+    else:
+        lines.extend(
+            [
+                f"\\title{{{project_title}}}",
+                r"\author{Anonymous Author(s)}",
+                r"\maketitle",
+                "",
+            ]
+        )
+        for sec in outline.sections:
+            lines.append(assemble_section_tex(sec))
+
     lines.extend(
         [
             f"\\bibliographystyle{{{bib_style}}}",

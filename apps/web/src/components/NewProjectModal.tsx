@@ -7,6 +7,7 @@ import type { ProjectCreatePayload } from "@/lib/types";
 import { SPRING } from "./FluidPrimitives";
 
 const VENUE_PRESETS = [
+  "Elsevier Journal (elsarticle — Smart Health)",
   "ACM sigconf (acmart)",
   "ACM CHI / SIGGRAPH (acmart)",
   "IEEE Conference (IEEEtran)",

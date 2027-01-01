@@ -23,6 +23,7 @@ class TemplateProfile(BaseModel):
     target_word_budget: int = 6500
     required_blocks: list[str] = Field(default_factory=list)
     packages: list[str] = Field(default_factory=list)
+    journal_name: str = ""
     uploaded_files: list[str] = Field(default_factory=list)
     main_tex_sample: str = ""
     source: Literal["uploaded_zip", "preset"] = "preset"
@@ -137,6 +138,7 @@ class TemplateProfileUpdateRequest(BaseModel):
     page_limit: int | None = Field(default=None, ge=1, le=60)
     target_word_budget: int | None = Field(default=None, ge=500, le=30000)
     required_blocks: list[str] | None = None
+    journal_name: str | None = None
     confirmed: bool | None = None
 
 
